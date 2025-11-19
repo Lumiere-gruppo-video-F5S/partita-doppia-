@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Partita Doppia + Libri Mastro Automatici</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      padding: 10px;
+      display: flex;
+      flex-direction: row;
+      height: 95vh;
+      gap: 10px;
+      background-color: #f9f9f9;
+      overflow: hidden;
+    }
+
+    .journal-panel {
+      flex: 2;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      padding: 10px;
+      background-color: white;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+    }
+
+    .ledgers-panel {
+      flex: 1;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      padding: 10px;
+      background-color: white;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+    }
+
+    h2 {
+      margin-top: 0;
+      color: #2c3e50;
+      border-bottom: 2px solid #3498db;
+      padding-bottom: 5px;
+      font-size: 1.1em;
+    }
+
+    h3 {
+      margin: 5px 0;
+      font-size: 0.9em;
+      color: #2c3e50;
+      border-bottom: 1px solid #3498db;
+      padding-bottom: 2px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+    }
+
+    th, td {
+      border: 1px solid #ddd;
+      padding: 3px;
+      font-size: 0.7em;
+    }
+
+    th {
+      background-color: #3498db;
+      color: white;
+      padding: 2px 6px;
+      white-space: nowrap;
+    }
+
+    .num {
+      text-align: right;
+    }
+
+    input[type="date"], input[type="text"], input[type="number"], select {
+      width: 100%;
+      padding: 5px;
+      box-sizing: border-box;
+      font-size: 0.9em;
+    }
+
+    button {
+      padding: 8px 12px;
+      background-color: #3498db;
+      color: white;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      margin-top: 8px;
+      font-size: 0.9em;
+    }
+
+    button:hover {
+      background-color: #2980b9;
+    }
+
+    .input-row {
+      display: grid;
+      grid-template-columns: 1fr 2fr 1fr 1fr 1fr;
+      gap: 5px;
+      margin-bottom: 8px;
+    }
+
+    .input-row > div {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .input-row label {
+      font-size: 0.7em;
+      color: #555;
+    }
+
+    .saldo-footer {
+      font-weight: bold;
+      background-color: #f0f0f0;
+    }
+
+    .var-cell {
+      text-align: center;
+      font-weight: bold;
+      color: white;
+      border-radius: 4px;
+    }
+
+    .var-vfa, .var-ecp {
+      background-color: #27ae60;
+    }
+
+    .var-vfp, .var-ecn {
+      background-color: #e74c3c;
+    }
+
+    @media (max-width: 768px) {
+      body {
+        flex-direction: column;
+        height: auto;
+      }
+      .journal-panel, .ledgers-panel {
+        height: auto;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="journal-panel">
+    <h2>Partita Doppia</h2>
+
+    <div class="input-row">
+      <div><label>Data</label><input type="date" id="date"></div>
+      <div><label>Descrizione</label><input type="text" id="desc"></div>
+      <div><label>Var</label><select id="var"><option value="VFA">VFA</option><option value="VFP">VFP</option><option value="ECN">ECN</option><option value="ECP">ECP</option></select></div>
+      <div><label>Dare</label><input type="number" id="debit" step="0.01"></div>
+      <div><label>Avere</label><input type="number" id="credit" step="0.01"></div>
+    </div>
+
+    <button onclick="addEntry()">Aggiungi</button>
+    <button onclick="resetAll()">AZZERA TUTTO</button>
+
+    <table id="journal">
+      <thead>
+        <tr>
+          <th>Data</th>
+          <th>Descrizione</th>
+          <th>Var</th>
+          <th class="num">Dare (€)</th>
+          <th class="num">Avere (€)</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+
+  <div class="ledgers-panel">
+    <h2>Libri Mastro</h2>
+    <div class="mastro-list" id="mastro-list"></div>
+  </div>
+
+  <script>
+    function getData() {
+      try {
+        const saved = sessionStorage.getItem('partitaDoppiaData');
+        return saved ? JSON.parse(saved) : { entries: [], ledgers: {} };
+      } catch (e) {
+        console.warn("sessionStorage non disponibile, uso memoria");
+        return window.__appData || { entries: [], ledgers: {} };
+      }
+    }
+
+    function saveData(data) {
+      try {
+        sessionStorage.setItem('partitaDoppiaData', JSON.stringify(data));
+      } catch (e) {
+        console.warn("Impossibile salvare in sessionStorage", e);
+        window.__appData = data;
+      }
+    }
+
+    let data = getData();
+
+    function getVarClass(varValue) {
+      if (varValue === 'VFA' || varValue === 'ECP') return 'var-vfa';
+      if (varValue === 'VFP' || varValue === 'ECN') return 'var-vfp';
+      return '';
+    }
+
+    function renderBooks() {
+      const list = document.getElementById('mastro-list');
+      list.innerHTML = '';
+
+      for (let desc in data.ledgers) {
+        const ledger = data.ledgers[desc];
+        const totDebit = ledger.entries.reduce((sum, e) => sum + e.debit, 0);
+        const totCredit = ledger.entries.reduce((sum, e) => sum + e.credit, 0);
+        const saldo = totDebit - totCredit;
+
+        const div = document.createElement('div');
+        div.className = 'mastro-item';
+        div.innerHTML = `
+          <h3>${desc}</h3>
+          <table>
+            <thead>
+              <tr><th>Var</th><th>Dare (€)</th><th>Avere (€)</th></tr>
+            </thead>
+            <tbody>
+              ${ledger.entries.map(entry => `
+                <tr>
+                  <td class="var-cell ${getVarClass(entry.var)}">${entry.var}</td>
+                  <td class="num">€ ${entry.debit.toFixed(2)}</td>
+                  <td class="num">€ ${entry.credit.toFixed(2)}</td>
+                </tr>
+              `).join('')}
+              <tr class="saldo-footer">
+                <td><strong>Saldo</strong></td>
+                <td class="num"><strong>€ ${totDebit.toFixed(2)}</strong></td>
+                <td class="num"><strong>€ ${totCredit.toFixed(2)}</strong></td>
+              </tr>
+              <tr class="saldo-footer">
+                <td colspan="2"><strong>Saldo Finale (€)</strong></td>
+                <td class="num"><strong>€ ${saldo.toFixed(2)}</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        `;
+        list.appendChild(div);
+      }
+    }
+
+    function addEntry() {
+      const date = document.getElementById('date').value;
+      const desc = document.getElementById('desc').value.trim();
+      const varValue = document.getElementById('var').value;
+      const debit = parseFloat(document.getElementById('debit').value) || 0;
+      const credit = parseFloat(document.getElementById('credit').value) || 0;
+
+      if (!desc) {
+        alert('Inserisci una descrizione valida');
+        return;
+      }
+
+      const entry = { date, desc, varValue, debit, credit };
+      data.entries.push(entry);
+
+      if (!data.ledgers[desc]) {
+        data.ledgers[desc] = { entries: [] };
+      }
+
+      data.ledgers[desc].entries.push({ var: varValue, debit, credit });
+
+      saveData(data);
+      renderBooks();
+      renderJournal();
+
+      document.getElementById('date').value = '';
+      document.getElementById('desc').value = '';
+      document.getElementById('debit').value = '';
+      document.getElementById('credit').value = '';
+      document.getElementById('desc').focus();
+    }
+
+    function renderJournal() {
+      const tbody = document.querySelector('#journal tbody');
+      tbody.innerHTML = '';
+      data.entries.forEach(entry => {
+        const tr = document.createElement('tr');
+        const varClass = getVarClass(entry.varValue);
+        tr.innerHTML = `
+          <td>${entry.date}</td>
+          <td>${entry.desc}</td>
+          <td class="var-cell ${varClass}">${entry.varValue}</td>
+          <td class="num">€ ${entry.debit.toFixed(2)}</td>
+          <td class="num">€ ${entry.credit.toFixed(2)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function resetAll() {
+      if (confirm('Sei sicuro di voler azzerare tutti i dati?')) {
+        try {
+          sessionStorage.removeItem('partitaDoppiaData');
+        } catch (e) {
+          console.log("sessionStorage non accessibile");
+        }
+        data = { entries: [], ledgers: {} };
+        renderBooks();
+        renderJournal();
+      }
+    }
+
+    renderBooks();
+    renderJournal();
+  </script>
+
+</body>
+</html>
